@@ -394,7 +394,7 @@ else
   if [[ -z "$base" ]] && (( fetch )); then
     default=$(origin_default_branch)
     if [[ -n "$default" ]] \
-        && git -C "$repo_root" fetch origin "+refs/heads/$default:refs/remotes/origin/$default"; then
+        && git -C "$repo_root" fetch origin "+refs/heads/${default}:refs/remotes/origin/${default}"; then
       base="origin/$default"
       echo "hwt: new branch '$branch' from $base ($(git -C "$repo_root" rev-parse --short "$base"))" >&2
     else

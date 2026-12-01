@@ -1,0 +1,30 @@
+script/hotfix-release
+  s_302849118397ab::t_810525e85b2090 99-108
+  s_302849118397ab::t_e02dc25eb95879 5
+  s_302849118397ab::t_75ff6b4019d708 1-3
+  s_302849118397ab::t_d6840e1ce99416 4,6-38
+  s_302849118397ab::t_a2b93ebe7c01f6 110-112
+  s_302849118397ab::t_b4719f075e022e 71-76
+  s_302849118397ab::t_e10e70f6ab3273 39-66
+  s_302849118397ab::t_a678bca620b421 82-84
+  s_302849118397ab::t_e431b5012c5909 67,70,77-81,85-92,97-98,109
+  s_302849118397ab::t_83423d374b3ff1 68-69
+  s_302849118397ab::t_f599ea1d57faa3 93-96
+  s_302849118397ab::t_a0bd62d3ba8542 113-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "335e72ccf8f77ba07cb863fa9730f4c3cf406d61",
+  "prompts": {},
+  "sessions": {
+    "s_302849118397ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbccc066-d179-4f9a-95e9-dfad62035800",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Mohamad Radisha <pr0ph0z23@gmail.com>"
+    }
+  }
+}

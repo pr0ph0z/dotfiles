@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Create a hotfix branch from the latest tag, cherry-pick master commits,
-# and create a draft GitHub release for the next patch version.
+# Create a hotfix branch from the latest tag, cherry-pick commits from the
+# default branch, and create a draft GitHub release for the next patch version.
 #
 # Usage:
 #   hotfix-release [-n|--dry-run] "<hotfix reason>" <commit> [<commit> ...]
@@ -39,12 +39,18 @@ commits=("${args[@]:1}")
 
 [[ -n "${reason// /}" ]] || die "hotfix reason must not be empty"
 
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "not inside a git repository"
+
 # Refuse to run with uncommitted changes to tracked files.
 git diff --quiet && git diff --cached --quiet || die "working tree has uncommitted changes"
 
-echo "==> Fetching tags and master"
+# Repo name and default branch (e.g. master or main) from GitHub.
+read -r repo main_branch < <(gh repo view --json nameWithOwner,defaultBranchRef -q '.nameWithOwner + " " + .defaultBranchRef.name') || true
+[[ -n "$repo" && -n "$main_branch" ]] || die "could not read repo or default branch from GitHub"
+
+echo "==> Fetching tags and ${main_branch}"
 git fetch origin --tags --prune --quiet
-git fetch origin master --quiet
+git fetch origin "$main_branch" --quiet
 
 # Latest semver tag (vX.Y.Z), sorted by version, not by date.
 prev_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1)"
@@ -63,13 +69,11 @@ branch="hotfix/${slug}"
 git show-ref --quiet "refs/heads/${branch}" && die "local branch ${branch} already exists"
 git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "remote branch ${branch} already exists"
 
-# Every commit must exist and be on origin/master.
+# Every commit must exist and be on the default branch.
 for c in "${commits[@]}"; do
   git rev-parse -q --verify "${c}^{commit}" >/dev/null || die "commit ${c} not found"
-  git merge-base --is-ancestor "$c" origin/master || die "commit ${c} is not on origin/master"
+  git merge-base --is-ancestor "$c" "origin/${main_branch}" || die "commit ${c} is not on origin/${main_branch}"
 done
-
-repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 
 echo "==> Previous tag: ${prev_tag}"
 echo "==> Next tag:     ${next_tag}"

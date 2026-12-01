@@ -34,6 +34,9 @@ ln -sfn "$DOTFILES_DIR/config/nvim"       "$HOME/.config/nvim"
 ln -sfn "$DOTFILES_DIR/config/ghostty"    "$HOME/.config/ghostty"
 ln -sfn "$DOTFILES_DIR/config/sketchybar" "$HOME/.config/sketchybar"
 
+mkdir -p "$HOME/.config/zed"
+ln -sfn "$DOTFILES_DIR/config/zed/settings.json" "$HOME/.config/zed/settings.json"
+
 # Herdr desktop writes its own files in ~/.config/herdr-app: link only our items.
 mkdir -p "$HOME/.config/herdr-app/mods"
 ln -sfn "$DOTFILES_DIR/config/herdr-app/keys.json" "$HOME/.config/herdr-app/keys.json"

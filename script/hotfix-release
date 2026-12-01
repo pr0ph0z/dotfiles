@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Create a hotfix branch from the latest tag, cherry-pick master commits,
+# and create a draft GitHub release for the next patch version.
+#
+# Usage:
+#   hotfix-release [-n|--dry-run] "<hotfix reason>" <commit> [<commit> ...]
+#
+# Options:
+#   -n, --dry-run   Validate and print the plan. Do not create a branch,
+#                   cherry-pick, push, or create a release.
+#
+# Example:
+#   hotfix-release "Fix login redirect" abc1234 def5678
+#   -> branch:  hotfix/fix-login-redirect (from v1.2.3)
+#   -> release: v1.2.4 - Fix login redirect (draft)
+
+set -euo pipefail
+
+die() { echo "error: $*" >&2; exit 1; }
+
+usage="usage: $(basename "$0") [-n|--dry-run] \"<hotfix reason>\" <commit> [<commit> ...]"
+
+dry_run=false
+args=()
+for a in "$@"; do
+  case "$a" in
+    -n | --dry-run) dry_run=true ;;
+    -h | --help) echo "$usage"; exit 0 ;;
+    -*) die "unknown option: $a"$'\n'"$usage" ;;
+    *) args+=("$a") ;;
+  esac
+done
+
+[[ ${#args[@]} -ge 2 ]] || die "$usage"
+command -v gh >/dev/null || die "gh CLI is required"
+
+reason="${args[0]}"
+commits=("${args[@]:1}")
+
+[[ -n "${reason// /}" ]] || die "hotfix reason must not be empty"
+
+# Refuse to run with uncommitted changes to tracked files.
+git diff --quiet && git diff --cached --quiet || die "working tree has uncommitted changes"
+
+echo "==> Fetching tags and master"
+git fetch origin --tags --prune --quiet
+git fetch origin master --quiet
+
+# Latest semver tag (vX.Y.Z), sorted by version, not by date.
+prev_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1)"
+[[ -n "$prev_tag" ]] || die "no semver tag found"
+
+IFS='.' read -r major minor patch <<<"${prev_tag#v}"
+next_tag="v${major}.${minor}.$((patch + 1))"
+
+git rev-parse -q --verify "refs/tags/${next_tag}" >/dev/null && die "tag ${next_tag} already exists"
+
+# Branch name: lower-case, spaces -> dashes, drop other unsafe characters.
+slug="$(printf '%s' "$reason" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | sed -E 's/[^a-z0-9-]+//g; s/-+/-/g; s/^-|-$//g')"
+[[ -n "$slug" ]] || die "hotfix reason produces an empty branch name"
+branch="hotfix/${slug}"
+
+git show-ref --quiet "refs/heads/${branch}" && die "local branch ${branch} already exists"
+git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 && die "remote branch ${branch} already exists"
+
+# Every commit must exist and be on origin/master.
+for c in "${commits[@]}"; do
+  git rev-parse -q --verify "${c}^{commit}" >/dev/null || die "commit ${c} not found"
+  git merge-base --is-ancestor "$c" origin/master || die "commit ${c} is not on origin/master"
+done
+
+repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+
+echo "==> Previous tag: ${prev_tag}"
+echo "==> Next tag:     ${next_tag}"
+echo "==> Branch:       ${branch} (from ${prev_tag})"
+echo "==> Commits:"
+for c in "${commits[@]}"; do
+  echo "      $(git log -1 --format='%h %s' "$c")"
+done
+
+notes="**Pre-release Changes**: https://github.com/${repo}/compare/${prev_tag}...${branch}
+
+**Full Changelog**: https://github.com/${repo}/compare/${prev_tag}...${next_tag}"
+
+if [[ "$dry_run" == true ]]; then
+  echo
+  echo "==> Dry run. These steps would run:"
+  echo "      git switch -c ${branch} ${prev_tag}"
+  echo "      git cherry-pick ${commits[*]}"
+  echo "      git push -u origin ${branch}"
+  echo "      gh release create ${next_tag} --repo ${repo} --draft --target ${branch} \\"
+  echo "        --title \"${next_tag} - ${reason}\" --notes <body below>"
+  echo
+  echo "==> Release body:"
+  sed 's/^/      /' <<<"$notes"
+  exit 0
+fi
+
+git switch --quiet -c "$branch" "$prev_tag"
+
+echo "==> Cherry-picking"
+if ! git cherry-pick "${commits[@]}"; then
+  echo >&2
+  echo "error: cherry-pick failed. Resolve the conflict, run 'git cherry-pick --continue'," >&2
+  echo "       then push the branch and create the release manually, or abort with" >&2
+  echo "       'git cherry-pick --abort' and delete branch ${branch}." >&2
+  exit 1
+fi
+
+echo "==> Pushing ${branch}"
+git push -u origin "$branch"
+
+echo "==> Creating draft release ${next_tag}"
+gh release create "$next_tag" \
+  --repo "$repo" \
+  --draft \
+  --target "$branch" \
+  --title "${next_tag} - ${reason}" \
+  --notes "$notes"
+
+echo "==> Done"

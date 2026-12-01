@@ -9,6 +9,8 @@
 #       fetched first. The local main branch can be old; hwt does not use it.
 #       If the fetch fails, or with --no-fetch, use HEAD of the main checkout.
 #       This does not need the herdr server.
+#       If the main checkout has a .zed/ folder (local Zed project settings)
+#       and the worktree does not, copy it to the worktree.
 #       If the Herdr desktop runs, add a sidebar space for the worktree with
 #       a shell pane in it. When the window is open, also show (focus) the
 #       new space. --no-desktop skips this.
@@ -402,6 +404,12 @@ else
     fi
   fi
   git -C "$repo_root" worktree add --no-track -b "$branch" "$wt_path" "${base:-HEAD}" || exit 1
+fi
+
+# Copy the local Zed project settings (.zed/) of the main checkout. Git does
+# not track them, so the new worktree does not get them. Keep a tracked .zed/.
+if [[ -d "$repo_root/.zed" && ! -e "$wt_path/.zed" ]]; then
+  cp -R "$repo_root/.zed" "$wt_path/.zed" && echo "hwt: copied .zed/ from $repo_root" >&2
 fi
 
 if (( desktop )) && desktop_available; then
